@@ -1,0 +1,3 @@
+blueprint = "spotify"
+command = "spotify-capsule"
+gpu = false

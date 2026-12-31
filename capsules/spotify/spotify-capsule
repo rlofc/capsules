@@ -1,0 +1,3 @@
+#!/bin/sh
+export HOME="$CAPSULE_HOMEDIR/$CAPSULE_USERNAME"
+exec dbus-run-session -- spotify --disable-gpu "$@"
