@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use crate::{
@@ -8,24 +9,40 @@ use crate::{
 
 impl<F: FileSystem, T: CommandWrapper, P: CommandWrapper> Capsules<F, T, P> {
     pub fn init_container_volume(&mut self, blueprint: &str) -> Result<()> {
-        let source_path = self.fs.user_config_folder().join(blueprint);
-        if !self.fs.path_exists(&source_path) {
-            anyhow::bail!("Source path does not exist: {}", source_path.display());
-        }
-
-        let volumes_path = self.fs.current_dir()?;
-        let capsule_dir = volumes_path.join(".capsules");
+        let source_path = self.blueprint_path(blueprint)?;
+        let capsule_dir = self.fs.current_dir()?.join(".capsules");
 
         if self.fs.path_exists(&capsule_dir) {
-            anyhow::bail!(".capsules already exists in the current directory");
+            anyhow::bail!(
+                ".capsules already exists in the current directory. \
+                 To build again, run `capsules rebuild {blueprint}`"
+            );
         }
 
-        self.fs.copy_dir(&source_path, &capsule_dir)?;
+        // Copy after the build instead of before it, so a failed build can be
+        // tried again.
+        self.build_blueprint_image(&source_path)?;
+        self.fs.copy_dir(&source_path, &capsule_dir)
+    }
+
+    pub(crate) fn blueprint_path(&self, blueprint: &str) -> Result<PathBuf> {
+        let path = self.fs.user_config_folder().join(blueprint);
+        if !self.fs.path_exists(&path) {
+            anyhow::bail!("Blueprint '{blueprint}' not found at {}", path.display());
+        }
+        Ok(path)
+    }
+
+    pub(crate) fn build_blueprint_image(&mut self, source_path: &Path) -> Result<()> {
+        let image = self
+            .read_capsule_file(source_path)?
+            .blueprint
+            .context("Missing blueprint in capsule.toml")?;
 
         let mut tar = self
             .tar_cmd
             .args(&["-czh", "."])
-            .current_dir(&capsule_dir)
+            .current_dir(source_path)
             .stdout(Stdio::piped())
             .spawn()
             .context("Failed to spawn tar")?;
@@ -45,12 +62,12 @@ impl<F: FileSystem, T: CommandWrapper, P: CommandWrapper> Capsules<F, T, P> {
                 "--build-arg",
                 &format!("CAPSULE_USERNAME={}", capsule_username),
             ])
-            .args(&["-t", blueprint, "-"])
+            .args(&["-t", &image, "-"])
             .stdin(tar.take_stdout().unwrap())
             .spawn()
             .context("Failed to spawn podman build")?;
 
-        if !podman.wait()? {
+        if podman.wait_for_exit_code()? != 0 {
             anyhow::bail!("podman build failed");
         }
 
@@ -82,7 +99,7 @@ mod tests {
         assert!(result.is_ok());
 
         let calls = fs_log.borrow().clone();
-        assert_eq!(calls.len(), 4);
+        assert_eq!(calls.len(), 5);
         assert_eq!(
             calls[0],
             FsCall::PathExists(PathBuf::from("/mock/home/.config/capsules/os370"))
@@ -92,7 +109,7 @@ mod tests {
             FsCall::PathExists(PathBuf::from("/mock/work/.capsules"))
         );
         assert_eq!(
-            calls[2],
+            calls[4],
             FsCall::CopyDir(
                 PathBuf::from("/mock/home/.config/capsules/os370"),
                 PathBuf::from("/mock/work/.capsules"),
@@ -100,11 +117,31 @@ mod tests {
         );
 
         let tar_line = caps.tar_cmd_ref().command_line();
-        assert!(tar_line.starts_with("tar -czh . (cwd: "));
-        assert!(tar_line.ends_with("/.capsules)"));
+        assert_eq!(
+            tar_line,
+            "tar -czh . (cwd: /mock/home/.config/capsules/os370)"
+        );
         assert_eq!(
             caps.podman_cmd_ref().command_line(),
             "podman build --build-arg CAPSULE_HOMEDIR=/files/home --build-arg CAPSULE_USERNAME=testuser -t os370 -"
         );
+    }
+
+    #[test]
+    fn test_init_leaves_nothing_behind_when_the_build_fails() {
+        let fs_mock = FileSystemMock::new("os370");
+        let fs_log = fs_mock.log();
+        let mut caps = Capsules::new(Config::new(None, None))
+            .with_fs(fs_mock)
+            .with_tar(CommandWrapperMock::new("tar"))
+            .with_podman(CommandWrapperMock::new("podman").with_failure("build", 1));
+
+        assert!(caps.init_container_volume("os370").is_err());
+
+        let copied = fs_log
+            .borrow()
+            .iter()
+            .any(|call| matches!(call, FsCall::CopyDir(..)));
+        assert!(!copied);
     }
 }

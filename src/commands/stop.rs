@@ -12,7 +12,8 @@ impl<F: FileSystem, T: CommandWrapper, P: CommandWrapper> Capsules<F, T, P> {
             .reset()
             .args(&["stop", &format!("capsule-{}", container_id)])
             .output()
-            .context("Failed to stop container")?;
+            .context("Failed to stop container")?
+            .ensure_success(&format!("Failed to stop capsule '{container_id}'"))?;
         println!("Container stopped: {}", output.stdout);
         Ok(())
     }
@@ -34,5 +35,15 @@ mod tests {
             caps.podman_cmd_ref().command_line(),
             "podman stop capsule-foo"
         );
+    }
+
+    #[test]
+    fn test_stop_capsule_reports_podman_failure() {
+        let mut caps = Capsules::new(Config::new(None, None))
+            .with_podman(CommandWrapperMock::new("podman").with_failure("stop", 125));
+
+        let error = caps.stop_capsule("bar").unwrap_err();
+
+        assert!(error.to_string().contains("mock stop failure"), "{error}");
     }
 }

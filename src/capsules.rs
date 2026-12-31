@@ -1,5 +1,6 @@
 use crate::tools::{CommandWrapper, CommandWrapperImpl, FileSystem, FileSystemImpl};
-use crate::utils::Config;
+use crate::utils::{CapsuleFile, Config};
+use anyhow::{Context, Result};
 
 #[allow(dead_code)]
 pub struct Capsules<F: FileSystem, T: CommandWrapper, P: CommandWrapper> {
@@ -47,6 +48,22 @@ impl<F: FileSystem, T: CommandWrapper, P: CommandWrapper> Capsules<F, T, P> {
         }
     }
 
+    pub(crate) fn capsule_exists(&mut self, container_id: &str) -> Result<bool> {
+        // List the names instead of asking `podman container exists`. Its exit
+        // code 1 can mean "no" or that podman itself is broken.
+        let output = self
+            .podman_cmd
+            .reset()
+            .args(&["container", "list", "-a", "--format", "{{.Names}}"])
+            .output()
+            .context("Failed to check container existence")?
+            .ensure_success(&format!(
+                "Failed to check if capsule '{container_id}' exists"
+            ))?;
+        let name = format!("capsule-{container_id}");
+        Ok(output.stdout.lines().any(|line| line == name))
+    }
+
     pub fn fs_ref(&self) -> &F {
         &self.fs
     }
@@ -58,7 +75,19 @@ impl<F: FileSystem, T: CommandWrapper, P: CommandWrapper> Capsules<F, T, P> {
     }
 }
 
+#[derive(Default, Clone)]
 pub struct CapsuleOptions {
     pub no_gpu: bool,
     pub no_pulse: bool,
+    pub default_command: Option<String>,
+}
+
+impl CapsuleOptions {
+    pub fn with_blueprint_defaults(&self, capsule_file: &CapsuleFile) -> Self {
+        Self {
+            no_gpu: self.no_gpu || capsule_file.gpu == Some(false),
+            no_pulse: self.no_pulse || capsule_file.pulse == Some(false),
+            default_command: Some(capsule_file.command.clone().unwrap_or_default()),
+        }
+    }
 }

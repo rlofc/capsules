@@ -10,7 +10,7 @@ impl<F: FileSystem, T: CommandWrapper, P: CommandWrapper> Capsules<F, T, P> {
         &mut self,
         container_id: &str,
         command: Option<String>,
-    ) -> Result<()> {
+    ) -> Result<i32> {
         let cmd = command.unwrap_or_else(|| "sh".to_string());
         self.podman_cmd
             .reset()
@@ -19,9 +19,8 @@ impl<F: FileSystem, T: CommandWrapper, P: CommandWrapper> Capsules<F, T, P> {
             .args(&[&cmd])
             .spawn()
             .context("Failed to spawn console command")?
-            .wait()
-            .context("Failed to wait on console command")?;
-        Ok(())
+            .wait_for_exit_code()
+            .context("Failed to wait on console command")
     }
 }
 

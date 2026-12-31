@@ -18,7 +18,8 @@ impl<F: FileSystem, T: CommandWrapper, P: CommandWrapper> Capsules<F, T, P> {
                 "{{printf \"% -30s %-60s %-40s\" .Names .Image .Status}}",
             ])
             .output()
-            .context("Failed to list containers")?;
+            .context("Failed to list containers")?
+            .ensure_success("Failed to list capsules")?;
 
         for line in output.stdout.lines() {
             if line.contains("capsule") {

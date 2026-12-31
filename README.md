@@ -63,13 +63,48 @@ capsules create my_capsule --volume /your/projects/dir:/your/projects/dir
 capsules run my_capsule bash
 ```
 
+### Running without a command
+
+Leave the command out to run the blueprint's own `command`, or `bash` when it
+doesn't set one.
+
+```sh
+capsules run my_capsule
+```
+
+### Passing flags to a command
+
+Flags after the command go straight to it.
+
+```sh
+capsules run my_capsule ls -la
+```
+
+A `--` right after the command is dropped, so `ls -- -la` does the same. Any
+later `--` is passed on: `cargo run -- --flag` works, but an old alias like
+`apt install -- -y vim` needs its `--` removed.
+
+### Rebuilding a blueprint
+
+Changed a blueprint after `init`? `rebuild` builds its image again and
+overwrites the files in `.capsules` with the blueprint's, after asking you.
+
+```sh
+capsules rebuild debian
+```
+
+Existing capsules keep their old image until you `delete` and `create` them
+again.
+
 ### Recreating a capsule
 
-Changed your mind about the run options after `create`? `recreate` commits the container's current state to a new image, removes the old container, and starts a fresh one from that image using a new set of run args - without losing anything you've installed or configured inside it.
+Changed your mind about the run options after `create`? `recreate` commits the container's current state to a new image, starts a fresh container from that image using a new set of run args, and then removes the old one - without losing anything you've installed or configured inside it.
 
 ```sh
 capsules recreate my_capsule --volume /more/of/your/projects:/more/of/your/projects
 ```
+
+If the new container fails to start, the old one is put back.
 
 Since the new container is started from a commit of the old one, `init.sh` is **not** run again.
 
@@ -92,7 +127,8 @@ Isolated workspace containers for operating-system hygiene
 Usage: capsules [COMMAND]
 
 Commands:
-  init      Init container volume
+  init      Builds a blueprint and sets up the current directory for it
+  rebuild   Builds a changed blueprint again and refreshes .capsules
   create    Spins up a new container
   recreate  Recreates a container from a commit of its current state, using a new set of run args
   run       Executes a command in a running capsule
@@ -171,6 +207,24 @@ RUN echo "$CAPSULE_USERNAME ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
 
 ```toml
 blueprint = "my-blueprint"
+```
+
+It can also hold these optional settings, which `create` and `recreate` apply:
+
+| Key | Default | Description |
+|---|---|---|
+| `command` | `bash` | What `capsules run <name>` runs when you give no command |
+| `gpu` | `true` | Set to `false` for the same effect as `--no-gpu` |
+| `pulse` | `true` | Set to `false` for the same effect as `--no-pulse` |
+
+Any other key is an error, so a typo doesn't go unnoticed.
+
+For example, the included Spotify blueprint uses:
+
+```toml
+blueprint = "spotify"
+command = "spotify-capsule"
+gpu = false
 ```
 
 **init.sh** - runs inside the container after it starts (as root), but is mostly

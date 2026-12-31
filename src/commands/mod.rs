@@ -3,6 +3,7 @@ mod create;
 mod delete;
 mod init;
 mod list;
+mod rebuild;
 mod recreate;
 mod run;
 mod start;
