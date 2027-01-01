@@ -96,6 +96,7 @@ impl<F: FileSystem, T: CommandWrapper, P: CommandWrapper> Capsules<F, T, P> {
         let capsule_volume_dir = self.cfg.capsule_volume_dir();
         let container_volume = format!("{volumes_path_as_str}:{capsule_volume_dir}:rw");
         let capsule_home_dir = self.cfg.capsule_home_dir();
+        let capsule_home = format!("{capsule_volume_dir}/{capsule_home_dir}/{capsule_username}");
         let display = self
             .fs
             .env_var("DISPLAY")
@@ -113,10 +114,14 @@ impl<F: FileSystem, T: CommandWrapper, P: CommandWrapper> Capsules<F, T, P> {
             "--userns=keep-id".into(),
             "--user=root".into(),
             "--pids-limit=-1".into(),
-            // Turn off SELinux confinement instead of relabeling with `:z`. That would
-            // change the labels of the host's own files, `/dev/shm` included.
+            // Turn SELinux off for the capsule, since it can block the mounted folders.
+            // Using `:z` instead would relabel the host's own files, even `/dev/shm`.
             "--security-opt".into(),
             "label=disable".into(),
+            // Set the home folder instead of letting podman choose, which can give `/`.
+            // Podman skips this entry when the image already has the user.
+            "--passwd-entry".into(),
+            format!("$USERNAME:*:$UID:$GID:$NAME:{capsule_home}:/bin/sh"),
             "-v".into(),
             "/dev/shm:/dev/shm:rw".into(),
             "-v".into(),
@@ -261,6 +266,9 @@ mod tests {
         assert!(cmd.starts_with("podman run --init -d -h foo -e DISPLAY=:99"));
         assert!(cmd.contains("--net=host --userns=keep-id --user=root --pids-limit=-1"));
         assert!(cmd.contains("--security-opt label=disable"));
+        assert!(
+            cmd.contains("--passwd-entry $USERNAME:*:$UID:$GID:$NAME:/files/home/testuser:/bin/sh")
+        );
         assert!(cmd.contains("-v /dev/shm:/dev/shm:rw"));
         assert!(cmd.contains("-v /mock/work:/files:rw"));
         assert!(cmd.contains("--gpus all"));
