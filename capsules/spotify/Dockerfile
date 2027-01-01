@@ -4,6 +4,8 @@ ENV LANG=C.UTF-8
 
 ADD --chmod=644 https://download.spotify.com/debian/pubkey_5384CE82BA52C83A.asc /etc/apt/keyrings/spotify.asc
 COPY --chmod=755 spotify-capsule /usr/local/bin/
+# Put the launcher ahead of /usr/bin/spotify, so a plain `spotify` uses it too.
+RUN ln -s spotify-capsule /usr/local/bin/spotify
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
