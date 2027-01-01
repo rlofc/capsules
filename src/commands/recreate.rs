@@ -221,6 +221,7 @@ mod tests {
         assert_eq!(log[3], "podman rename capsule-foo capsule-foo-replaced");
         assert_eq!(log[5], "podman rm -f capsule-foo-replaced");
         assert!(log[4].starts_with("podman run --init -d -h foo -e DISPLAY=:99"));
+        assert!(log[4].contains("--security-opt label=disable"));
         assert!(log[4].contains("-v /mock/work:/files:rw"));
         assert!(log[4].contains("-v /host:/container"));
         assert!(!log[4].contains("--gpus"));

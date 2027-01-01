@@ -113,6 +113,10 @@ impl<F: FileSystem, T: CommandWrapper, P: CommandWrapper> Capsules<F, T, P> {
             "--userns=keep-id".into(),
             "--user=root".into(),
             "--pids-limit=-1".into(),
+            // Turn off SELinux confinement instead of relabeling with `:z`. That would
+            // change the labels of the host's own files, `/dev/shm` included.
+            "--security-opt".into(),
+            "label=disable".into(),
             "-v".into(),
             "/dev/shm:/dev/shm:rw".into(),
             "-v".into(),
@@ -256,6 +260,7 @@ mod tests {
     fn assert_run_command(cmd: &str) {
         assert!(cmd.starts_with("podman run --init -d -h foo -e DISPLAY=:99"));
         assert!(cmd.contains("--net=host --userns=keep-id --user=root --pids-limit=-1"));
+        assert!(cmd.contains("--security-opt label=disable"));
         assert!(cmd.contains("-v /dev/shm:/dev/shm:rw"));
         assert!(cmd.contains("-v /mock/work:/files:rw"));
         assert!(cmd.contains("--gpus all"));

@@ -23,6 +23,9 @@ Think of it as a closed-by-default, simpler alternative to distrobox.
 - Root console access for maintenance of capsules
 - Sensible defaults for GPU, audio and X11 are built-in
 
+On hosts with SELinux, capsules run with `--security-opt label=disable` to use
+your mounted folders. This means SELinux does not confine them.
+
 ---
 
 ## Installation
